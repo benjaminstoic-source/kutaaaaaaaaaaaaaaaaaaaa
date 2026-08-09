@@ -1,0 +1,1199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pinch &amp; Print — Gesture Photo Booth</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,300;0,500;0,600;0,700;1,500&family=Manrope:wght@400;500;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-deep:#1b1712;
+    --panel:#2a231c;
+    --panel-2:#342b21;
+    --cream:#f3e9d8;
+    --amber:#e0913f;
+    --amber-soft:#f0b876;
+    --terracotta:#c1502e;
+    --green:#7fae6f;
+    --muted:#b8a88f;
+    --line: rgba(243,233,216,0.14);
+    --radius: 14px;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0; height:100%; overflow:hidden;}
+  body{
+    background:
+      radial-gradient(ellipse at 20% -10%, rgba(224,145,63,0.10), transparent 55%),
+      radial-gradient(ellipse at 90% 110%, rgba(193,80,46,0.08), transparent 50%),
+      var(--bg-deep);
+    color:var(--cream);
+    font-family:'Manrope',sans-serif;
+    height:100vh; width:100vw;
+    display:flex; flex-direction:column;
+    overflow:hidden;
+  }
+
+  /* ---------- Film sprocket border, the "signature" visual element ---------- */
+  .sprockets{
+    display:flex; justify-content:space-between; padding:0 18px;
+    height:10px; align-items:center; flex:0 0 auto;
+  }
+  .sprockets span{
+    width:7px;height:7px;border-radius:2px;
+    background:rgba(243,233,216,0.18);
+  }
+
+  header{
+    flex:0 0 auto;
+    padding:10px 24px 6px;
+    display:flex; align-items:baseline; justify-content:space-between; gap:16px; flex-wrap:wrap;
+  }
+  header .title-block{ display:flex; align-items:baseline; gap:12px; }
+  h1{
+    font-family:'Fraunces', serif; font-weight:600; font-style:normal;
+    font-size:clamp(22px,3vw,32px); margin:0; letter-spacing:0.5px;
+    color:var(--cream);
+  }
+  h1 em{ color:var(--amber); font-style:italic; font-weight:500;}
+  .tagline{
+    font-family:'Space Mono', monospace; font-size:10.5px; letter-spacing:1.5px;
+    text-transform:uppercase; color:var(--muted); margin-top:2px;
+  }
+  .header-actions{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+
+  button{
+    font-family:'Manrope',sans-serif; font-weight:600; font-size:13px;
+    background:var(--panel-2); color:var(--cream); border:1px solid var(--line);
+    border-radius:999px; padding:8px 15px; cursor:pointer;
+    transition:transform .15s ease, background .15s ease, border-color .15s ease;
+  }
+  button:hover{ background:#3c3122; border-color:rgba(224,145,63,0.5); }
+  button:active{ transform:scale(0.96); }
+  button.primary{ background:var(--amber); color:#241a0f; border-color:var(--amber); }
+  button.primary:hover{ background:var(--amber-soft); }
+  button.ghost{ background:transparent; }
+  button.active-toggle{ background:var(--amber); color:#241a0f; border-color:var(--amber); }
+  button:disabled{ opacity:0.4; cursor:not-allowed; }
+
+  main{
+    flex:1 1 auto; min-height:0;
+    display:flex; gap:18px; padding:6px 24px 10px; align-items:stretch;
+  }
+
+  /* ---------- Stage (camera + canvas + overlays) ---------- */
+  .stage-wrap{
+    flex:1 1 620px; min-width:0; min-height:0;
+    display:flex; flex-direction:column; gap:8px;
+  }
+  .stage-card{
+    flex:1 1 auto; min-height:0;
+    background:var(--panel); border-radius:var(--radius); padding:10px;
+    border:1px solid var(--line);
+    box-shadow:0 20px 50px -20px rgba(0,0,0,0.6);
+    display:flex; align-items:center; justify-content:center;
+  }
+  .stage{
+    position:relative; overflow:hidden; border-radius:8px;
+    background:#000;
+    width:100%; height:100%;
+  }
+  /* Compact = a smaller, centered, cropped card. Fullscreen = fills all
+     available space (letterboxed by object-fit, never cropped). Because
+     .stage already has width/height:100% of its flex-sized parent, these
+     max-* rules just cap that size — they never force an overflow. */
+  .stage.compact{ max-width:min(480px,100%); max-height:min(480px,100%); }
+  .stage.fullscreen{ max-width:100%; max-height:100%; }
+  .stage canvas{
+    position:absolute; inset:0; width:100%; height:100%; display:block;
+  }
+  .stage.compact canvas{ object-fit:cover; }
+  .stage.fullscreen canvas{ object-fit:contain; }
+
+  .status-pill{
+    position:absolute; top:12px; left:12px; z-index:5;
+    font-family:'Space Mono',monospace; font-size:11px; letter-spacing:1px;
+    background:rgba(27,23,18,0.72); border:1px solid var(--line);
+    padding:6px 12px; border-radius:999px; color:var(--amber-soft);
+    text-transform:uppercase; backdrop-filter:blur(4px);
+  }
+  .photo-counter{
+    position:absolute; top:12px; right:12px; z-index:5;
+    font-family:'Space Mono',monospace; font-size:11px;
+    background:rgba(27,23,18,0.72); border:1px solid var(--line);
+    padding:6px 12px; border-radius:999px; color:var(--cream);
+    backdrop-filter:blur(4px);
+  }
+
+  #clickBtn{
+    position:absolute; z-index:6; left:50%; bottom:18px; transform:translateX(-50%);
+    padding:14px 30px; font-size:15px; border-radius:999px;
+    background:var(--terracotta); color:var(--cream); border:2px solid rgba(243,233,216,0.35);
+    display:none; box-shadow:0 8px 24px rgba(193,80,46,0.4);
+    letter-spacing:0.5px;
+  }
+  #clickBtn.show{ display:block; animation:pulseBtn 1.4s ease-in-out infinite; }
+  @keyframes pulseBtn{ 0%,100%{box-shadow:0 8px 24px rgba(193,80,46,0.4);} 50%{box-shadow:0 8px 34px rgba(193,80,46,0.75);} }
+
+  #countdownEl{
+    position:absolute; inset:0; z-index:7; display:none;
+    align-items:center; justify-content:center;
+    font-family:'Fraunces',serif; font-weight:700; font-size:min(30vw,180px);
+    color:var(--cream); text-shadow:0 4px 30px rgba(0,0,0,0.6);
+    background:rgba(0,0,0,0.15);
+  }
+
+  #flashEl{
+    position:absolute; inset:0; z-index:8; background:#fff; opacity:0;
+    pointer-events:none;
+  }
+  #flashEl.flashing{ animation:flashPop 260ms ease-out; }
+  @keyframes flashPop{ 0%{opacity:0;} 12%{opacity:0.9;} 100%{opacity:0;} }
+
+  .hint-bar{
+    flex:0 0 auto;
+    font-family:'Space Mono',monospace; font-size:11px; color:var(--muted);
+    padding:0 4px; line-height:1.5;
+    white-space:normal; overflow:hidden;
+  }
+  .hint-bar b{ color:var(--amber-soft); font-weight:700; }
+
+  /* ---------- Puzzle overlay ---------- */
+  #puzzleOverlay{
+    position:absolute; inset:0; z-index:9; display:none;
+    align-items:center; justify-content:center; flex-direction:column; gap:10px;
+    background:rgba(15,12,9,0.88);
+  }
+  #puzzleOverlay.show{ display:flex; }
+  #puzzleLabel{
+    font-family:'Space Mono',monospace; font-size:11px; letter-spacing:2px;
+    text-transform:uppercase; color:var(--amber-soft);
+  }
+  #puzzleGrid{
+    position:relative; border-radius:6px; overflow:hidden;
+    box-shadow:0 10px 40px rgba(0,0,0,0.6);
+    border:2px solid rgba(243,233,216,0.25);
+  }
+  .puzzle-tile{
+    position:absolute; background-repeat:no-repeat;
+    border:1px solid rgba(27,23,18,0.55);
+    transition: left .28s cubic-bezier(.2,.8,.2,1), top .28s cubic-bezier(.2,.8,.2,1);
+    cursor:grab;
+  }
+  .puzzle-tile.dragging{ transition:none; z-index:20; cursor:grabbing; filter:brightness(1.15); }
+  #successOverlay{
+    position:absolute; inset:0; z-index:25; border-radius:6px;
+    background:rgba(127,174,111,0.55); display:none;
+    align-items:center; justify-content:center;
+    font-family:'Fraunces',serif; font-size:22px; color:#1b1712; font-weight:600;
+  }
+  #successOverlay.show{ display:flex; }
+
+  /* ---------- Sidebar / strip ---------- */
+  .sidebar{
+    flex:0 0 280px; min-height:0;
+    display:flex; flex-direction:column; gap:10px;
+  }
+  .theme-row{ display:flex; gap:6px; flex-wrap:wrap; flex:0 0 auto; }
+  .theme-row button{ padding:6px 11px; font-size:11px; }
+
+  .strip-frame{
+    flex:1 1 auto; min-height:0;
+    border-radius:var(--radius);
+    padding:16px 16px 14px;
+    display:flex; flex-direction:column; align-items:center; gap:8px;
+    transition:background .3s ease, color .3s ease;
+  }
+  .strip-title{
+    flex:0 0 auto;
+    font-family:'Fraunces',serif; font-weight:600; font-size:16px; text-align:center;
+    letter-spacing:0.5px;
+  }
+  .strip-slot{
+    flex:1 1 0; min-height:0; width:100%;
+    border-radius:4px; overflow:hidden;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .strip-slot img{ max-width:100%; max-height:100%; width:auto; height:auto; display:block; object-fit:contain; }
+  .strip-slot.empty{
+    border:1.5px dashed rgba(0,0,0,0.18);
+    font-family:'Space Mono',monospace; font-size:11px;
+  }
+
+  /* Themes */
+  .theme-retro{ background:#e7d9b8; color:#3a2f1e; }
+  .theme-retro .strip-slot.empty{ border-color:rgba(58,47,30,0.25); color:#8a7a5c; }
+  .theme-white{ background:#fbfaf7; color:#20201d; }
+  .theme-white .strip-slot.empty{ border-color:rgba(0,0,0,0.15); color:#9a968c; }
+  .theme-wood{ background:linear-gradient(160deg,#6b4a30,#4a3220); color:#f3e6d3; }
+  .theme-wood .strip-slot.empty{ border-color:rgba(243,230,211,0.3); color:rgba(243,230,211,0.6); }
+  .theme-noir{ background:#111214; color:#eae7e2; }
+  .theme-noir .strip-slot.empty{ border-color:rgba(234,231,226,0.25); color:rgba(234,231,226,0.5); }
+
+  .strip-actions{ flex:0 0 auto; display:flex; gap:8px; width:100%; }
+  .strip-actions button{ flex:1; }
+
+  footer{
+    flex:0 0 auto;
+    text-align:center; padding:4px 0 6px; font-family:'Space Mono',monospace;
+    font-size:10px; color:rgba(184,168,143,0.5); letter-spacing:1px;
+  }
+
+  @media (max-width: 900px){
+    body{ overflow-y:auto; height:auto; min-height:100vh; }
+    html{ overflow-y:auto; }
+    main{ flex-wrap:wrap; }
+    .stage-wrap{ flex-basis:100%; min-height:340px; }
+    .sidebar{ flex-basis:100%; min-height:260px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="sprockets">
+  <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+  <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+  <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+</div>
+
+<header>
+  <div class="title-block">
+    <h1>PINCH <em>&amp;</em> PRINT</h1>
+  </div>
+  <div>
+    <div class="tagline">gesture-only photo booth — no touching, just pinching</div>
+  </div>
+  <div class="header-actions">
+    <button id="viewToggleBtn" class="ghost">Full Screen View</button>
+    <button id="resetBtn" class="ghost">Start Over</button>
+  </div>
+</header>
+
+<main>
+  <div class="stage-wrap">
+    <div class="stage-card">
+      <div class="stage compact" id="stage">
+        <canvas id="stageCanvas"></canvas>
+        <div class="status-pill" id="statusPill">Show two pinching hands</div>
+        <div class="photo-counter" id="photoCounter">0 / 3</div>
+        <button id="clickBtn">● Click</button>
+        <div id="countdownEl">3</div>
+        <div id="flashEl"></div>
+
+        <div id="puzzleOverlay">
+          <div id="puzzleLabel">Solve the puzzle to save this photo</div>
+          <div id="puzzleGrid">
+            <div id="successOverlay">Saved ✓</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="hint-bar">
+      <b>1.</b> Pinch (thumb+index) with <b>both hands</b> to draw a box around your shot &nbsp;·&nbsp;
+      <b>2.</b> Hold roughly still ~2s to lock it &nbsp;·&nbsp;
+      <b>3.</b> Pinch the Click button, make a <b>fist</b>, or click it &nbsp;·&nbsp;
+      <b>4.</b> Pinch-drag puzzle tiles to swap them back into place
+    </div>
+  </div>
+
+  <div class="sidebar">
+    <div>
+      <div class="tagline" style="margin-bottom:8px;">strip theme</div>
+      <div class="theme-row">
+        <button class="theme-btn active-toggle" data-theme="retro">Retro Paper</button>
+        <button class="theme-btn" data-theme="white">All White</button>
+        <button class="theme-btn" data-theme="wood">Wooden</button>
+        <button class="theme-btn" data-theme="noir">Dark Noir</button>
+      </div>
+    </div>
+
+    <div class="strip-frame theme-retro" id="stripFrame">
+      <div class="strip-title" id="stripTitle">PINCH &amp; PRINT</div>
+      <div class="strip-slot empty" id="slot0">01</div>
+      <div class="strip-slot empty" id="slot1">02</div>
+      <div class="strip-slot empty" id="slot2">03</div>
+      <div class="strip-actions">
+        <button id="downloadBtn" class="primary" disabled>Download Strip</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>rendered entirely in your browser · nothing is uploaded anywhere</footer>
+
+<video id="video" style="display:none" playsinline></video>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+<script>
+(function(){
+"use strict";
+
+/* =======================================================================
+   CONFIG — tune gesture sensitivity here.
+   All distances are normalized against hand size unless noted "px" (pixels
+   in the internal canvas coordinate space, which matches the camera's
+   native resolution).
+   ======================================================================= */
+const CONFIG = {
+  // Pinch = distance(thumb_tip, index_tip) / distance(wrist, middle_finger_mcp).
+  // This normalization makes the threshold roughly independent of how far
+  // your hand is from the camera. Smaller value = fingers closer together.
+  PINCH_START:   0.40,   // must drop BELOW this to register a new pinch
+  PINCH_RELEASE: 0.60,   // must rise ABOVE this to release the pinch
+  // ^ The gap between START and RELEASE is the "hysteresis band". Jitter
+  //   that stays inside the band is ignored, so trembling fingers near the
+  //   threshold won't cause rapid pinch/unpinch flicker.
+
+  // How many of the 4 non-thumb fingers must be "curled" (tip closer to
+  // wrist than its pip knuckle is to the wrist) to count as a fist.
+  FIST_CURL_COUNT: 3,
+
+  // Two-hand rectangle stability check (used to "lock" the box):
+  STABILITY_TOLERANCE_PX: 22,  // allowed drift per corner before the hold timer resets
+  HOLD_DURATION_MS: 1800,      // how long the box must stay within tolerance to lock
+
+  MIN_BOX_SIZE_PX: 70,         // ignore accidental tiny boxes
+
+  // Matching detected hands frame-to-frame to stable "slots" (so the left
+  // rectangle corner doesn't jump between hands). Distance is normalized
+  // (0-1 image space).
+  HAND_MATCH_MAX_DIST: 0.35,
+
+  // A hand must be tracked for this many consecutive frames before its
+  // gestures (pinch/fist) are trusted. Filters out one-or-two-frame "ghost"
+  // hand detections that would otherwise register as a spurious extra pinch.
+  MIN_STABLE_FRAMES: 4,
+
+  // Film grain strength (0 = none, ~25 = fairly heavy). Applied as random
+  // +/- noise per color channel per pixel.
+  GRAIN_AMOUNT: 16,
+
+  COUNTDOWN_STEP_MS: 800,
+  PUZZLE_MAX_DIM_PX: 420,
+  SUCCESS_OVERLAY_MS: 1400
+};
+
+/* =======================================================================
+   DOM refs
+   ======================================================================= */
+const video = document.getElementById('video');
+const canvas = document.getElementById('stageCanvas');
+const ctx = canvas.getContext('2d', {willReadFrequently:true});
+const stageEl = document.getElementById('stage');
+const statusPill = document.getElementById('statusPill');
+const photoCounterEl = document.getElementById('photoCounter');
+const clickBtn = document.getElementById('clickBtn');
+const countdownEl = document.getElementById('countdownEl');
+const flashEl = document.getElementById('flashEl');
+const puzzleOverlay = document.getElementById('puzzleOverlay');
+const puzzleGrid = document.getElementById('puzzleGrid');
+const successOverlay = document.getElementById('successOverlay');
+const viewToggleBtn = document.getElementById('viewToggleBtn');
+const resetBtn = document.getElementById('resetBtn');
+const downloadBtn = document.getElementById('downloadBtn');
+const stripFrame = document.getElementById('stripFrame');
+const stripTitle = document.getElementById('stripTitle');
+const themeButtons = document.querySelectorAll('.theme-btn');
+
+// offscreen "clean" canvas — always holds the current mirrored video frame
+// with NO overlays drawn on it, so captures are guaranteed spoiler/skeleton-free.
+const cleanCanvas = document.createElement('canvas');
+const cctx = cleanCanvas.getContext('2d');
+
+const APP_NAME = "PINCH & PRINT";
+
+/* =======================================================================
+   Small math helpers
+   ======================================================================= */
+function dist(a,b){ return Math.hypot(a.x-b.x, a.y-b.y); }
+function mid(a,b){ return { x:(a.x+b.x)/2, y:(a.y+b.y)/2 }; }
+function clampByte(v){ return v<0?0:(v>255?255:v); }
+
+// Convert a normalized MediaPipe landmark (0-1, in the RAW/unmirrored
+// camera image) into mirrored canvas-pixel space, matching what the user
+// sees on screen (selfie view).
+function landmarkToScreen(lm){
+  return { x: canvas.width - lm.x*canvas.width, y: lm.y*canvas.height };
+}
+
+// Convert a point in canvas pixel space to page/client coordinates, taking
+// into account the CSS object-fit (cover for compact, contain for fullscreen)
+// applied to the canvas element. Needed so gesture points can be compared
+// against real DOM element rects (buttons, puzzle tiles).
+function getCanvasDisplayTransform(){
+  const rect = canvas.getBoundingClientRect();
+  const iw = canvas.width || 1, ih = canvas.height || 1;
+  const isCover = stageEl.classList.contains('compact');
+  const scale = isCover ? Math.max(rect.width/iw, rect.height/ih)
+                        : Math.min(rect.width/iw, rect.height/ih);
+  const drawW = iw*scale, drawH = ih*scale;
+  return {
+    scale,
+    offsetX: rect.left + (rect.width-drawW)/2,
+    offsetY: rect.top + (rect.height-drawH)/2
+  };
+}
+function canvasPointToClient(px,py){
+  const t = getCanvasDisplayTransform();
+  return { x: t.offsetX + px*t.scale, y: t.offsetY + py*t.scale };
+}
+function clientPointInRect(pt, rect){
+  return pt.x>=rect.left && pt.x<=rect.right && pt.y>=rect.top && pt.y<=rect.bottom;
+}
+
+function rectFromPoints(p1,p2){
+  const x = Math.min(p1.x,p2.x), y = Math.min(p1.y,p2.y);
+  const w = Math.abs(p1.x-p2.x), h = Math.abs(p1.y-p2.y);
+  return {x,y,w,h,x2:x+w,y2:y+h};
+}
+
+/* =======================================================================
+   Gesture detection: pinch distance + fist detection
+   ======================================================================= */
+function pinchNormDist(lm){
+  const dPinch = dist(lm[4], lm[8]);          // thumb tip <-> index tip
+  const dScale = dist(lm[0], lm[9]) || 0.0001; // wrist <-> middle mcp (hand-size reference)
+  return dPinch/dScale;
+}
+function isFist(lm){
+  const wrist = lm[0];
+  const tips = [8,12,16,20], pips = [6,10,14,18];
+  let curled = 0;
+  for(let i=0;i<4;i++){
+    if(dist(lm[tips[i]],wrist) < dist(lm[pips[i]],wrist)) curled++;
+  }
+  return curled >= CONFIG.FIST_CURL_COUNT;
+}
+
+/* =======================================================================
+   Hand slot tracking — keeps "hand A" / "hand B" identity stable across
+   frames (by nearest wrist position) so the two-hand rectangle doesn't
+   jitter when MediaPipe reorders its results array.
+   ======================================================================= */
+let trackedHands = [null,null];
+
+function updateTrackedHands(rawLandmarks){
+  const detections = rawLandmarks.map(lm=>({landmarks:lm, wrist:lm[0]}));
+  const used = new Set();
+  const next = [null,null];
+
+  for(let slot=0; slot<2; slot++){
+    const prev = trackedHands[slot];
+    if(!prev) continue;
+    let bestIdx=-1, bestDist=Infinity;
+    detections.forEach((d,i)=>{
+      if(used.has(i)) return;
+      const dd = dist(d.wrist, prev.wrist);
+      if(dd<bestDist){ bestDist=dd; bestIdx=i; }
+    });
+    if(bestIdx!==-1 && bestDist<CONFIG.HAND_MATCH_MAX_DIST){
+      used.add(bestIdx);
+      next[slot] = {
+        landmarks: detections[bestIdx].landmarks,
+        wrist: detections[bestIdx].wrist,
+        pinchActive: prev.pinchActive || false,
+        wasFist: prev.wasFist || false,
+        framesSeen: (prev.framesSeen||0) + 1
+      };
+    }
+  }
+  for(let i=0;i<detections.length;i++){
+    if(used.has(i)) continue;
+    const emptySlot = next.findIndex(s=>s===null);
+    if(emptySlot!==-1){
+      next[emptySlot] = { landmarks:detections[i].landmarks, wrist:detections[i].wrist, pinchActive:false, wasFist:false, framesSeen:1 };
+      used.add(i);
+    }
+  }
+  trackedHands = next;
+}
+
+function updateHandGestures(){
+  trackedHands.forEach(h=>{
+    if(!h) return;
+    h.justPinched = false; h.justReleased = false; h.justFisted = false;
+
+    // Ignore brand-new detections for a few frames. MediaPipe occasionally
+    // throws up a low-confidence "ghost" second hand for a frame or two
+    // (shadow, sleeve, the edge of the other hand) — if we trusted it
+    // immediately, a single real pinch could register as two separate
+    // pinches (one real, one ghost) and grab two puzzle tiles at once.
+    // Waiting for a short run of consistent frames filters those out.
+    if(h.framesSeen < CONFIG.MIN_STABLE_FRAMES){
+      h.screenPinch = landmarkToScreen(mid(h.landmarks[4], h.landmarks[8]));
+      h.screenWrist = landmarkToScreen(h.landmarks[0]);
+      return;
+    }
+
+    const d = pinchNormDist(h.landmarks);
+    if(!h.pinchActive && d < CONFIG.PINCH_START){ h.pinchActive = true; h.justPinched = true; }
+    else if(h.pinchActive && d > CONFIG.PINCH_RELEASE){ h.pinchActive = false; h.justReleased = true; }
+
+    const f = isFist(h.landmarks);
+    h.justFisted = f && !h.wasFist;
+    h.wasFist = f;
+
+    h.screenPinch = landmarkToScreen(mid(h.landmarks[4], h.landmarks[8]));
+    h.screenWrist = landmarkToScreen(h.landmarks[0]);
+  });
+}
+
+/* =======================================================================
+   App state machine
+   ======================================================================= */
+// idle -> drawing -> locked -> countdown -> capturing -> puzzle -> (success) -> idle ... -> done
+let appState = 'idle';
+let photoCount = 0;
+let box = null;          // live/frozen rectangle in canvas pixel space
+let lockedBox = null;
+let stableAnchor = null; // {p1,p2,start} for the hold-still lock timer
+const savedPhotos = [];  // {dataUrl, w, h}
+
+function setStatus(text){ statusPill.textContent = text; }
+function refreshCounter(){ photoCounterEl.textContent = `${photoCount} / 3`; }
+
+function updateStability(p1,p2){
+  const now = performance.now();
+  if(!stableAnchor){ stableAnchor = {p1,p2,start:now}; return; }
+  if(dist(p1,stableAnchor.p1) > CONFIG.STABILITY_TOLERANCE_PX || dist(p2,stableAnchor.p2) > CONFIG.STABILITY_TOLERANCE_PX){
+    stableAnchor = {p1,p2,start:now}; // tremor exceeded tolerance: restart the hold timer
+    return;
+  }
+  const heldMs = now - stableAnchor.start;
+  if(heldMs >= CONFIG.HOLD_DURATION_MS){
+    tryLockBox(p1,p2);
+  } else {
+    setStatus(`Hold steady… ${Math.max(0, Math.ceil((CONFIG.HOLD_DURATION_MS-heldMs)/100)/10)}s`);
+  }
+}
+
+function tryLockBox(p1,p2){
+  const r = rectFromPoints(p1,p2);
+  if(r.w < CONFIG.MIN_BOX_SIZE_PX || r.h < CONFIG.MIN_BOX_SIZE_PX){
+    stableAnchor = null;
+    return;
+  }
+  lockedBox = r;
+  box = lockedBox;
+  appState = 'locked';
+  stableAnchor = null;
+  clickBtn.classList.add('show');
+  setStatus('Locked — pinch Click, make a fist, or tap it');
+}
+
+function handleIdleOrDrawing(){
+  if(photoCount >= 3){ appState='done'; setStatus('Strip complete — download it!'); box=null; return; }
+  const h0 = trackedHands[0], h1 = trackedHands[1];
+  if(h0 && h1 && h0.pinchActive && h1.pinchActive){
+    appState = 'drawing';
+    box = rectFromPoints(h0.screenPinch, h1.screenPinch);
+    if(box.w < CONFIG.MIN_BOX_SIZE_PX || box.h < CONFIG.MIN_BOX_SIZE_PX){
+      setStatus('Pinch both hands further apart…');
+    } else {
+      updateStability(h0.screenPinch, h1.screenPinch);
+    }
+  } else {
+    if(appState==='drawing'){ setStatus('Box cancelled — pinch both hands to retry'); }
+    appState = 'idle';
+    box = null;
+    stableAnchor = null;
+    if(appState==='idle' && photoCount<3) setStatus('Show two pinching hands to draw a box');
+  }
+}
+
+function handleLocked(){
+  for(const h of trackedHands){
+    if(!h) continue;
+    if(h.justPinched){
+      const cp = canvasPointToClient(h.screenPinch.x, h.screenPinch.y);
+      if(clientPointInRect(cp, clickBtn.getBoundingClientRect())){ triggerCapture(); return; }
+    }
+    if(h.justFisted){ triggerCapture(); return; }
+  }
+}
+
+function triggerCapture(){
+  if(appState!=='locked') return;
+  appState = 'countdown';
+  clickBtn.classList.remove('show');
+  startCountdown();
+}
+
+function startCountdown(){
+  let n = 3;
+  countdownEl.textContent = n;
+  countdownEl.style.display = 'flex';
+  setStatus('Get ready…');
+  const iv = setInterval(()=>{
+    n--;
+    if(n>0){ countdownEl.textContent = n; }
+    else{
+      clearInterval(iv);
+      countdownEl.style.display = 'none';
+      doCapture();
+    }
+  }, CONFIG.COUNTDOWN_STEP_MS);
+}
+
+function playShutterSound(){
+  try{
+    const ac = new (window.AudioContext||window.webkitAudioContext)();
+    const dur = 0.09;
+    const buf = ac.createBuffer(1, ac.sampleRate*dur, ac.sampleRate);
+    const data = buf.getChannelData(0);
+    for(let i=0;i<data.length;i++){
+      const t = i/data.length;
+      data[i] = (Math.random()*2-1) * Math.pow(1-t, 3); // decaying noise "click"
+    }
+    const src = ac.createBufferSource(); src.buffer = buf;
+    const gain = ac.createGain(); gain.gain.value = 0.5;
+    src.connect(gain).connect(ac.destination);
+    src.start();
+
+    // a short low "tick" under the noise for body
+    const osc = ac.createOscillator(); osc.type='square'; osc.frequency.value=180;
+    const og = ac.createGain(); og.gain.setValueAtTime(0.15, ac.currentTime);
+    og.gain.exponentialRampToValueAtTime(0.001, ac.currentTime+0.05);
+    osc.connect(og).connect(ac.destination);
+    osc.start(); osc.stop(ac.currentTime+0.06);
+  }catch(e){ /* audio not critical */ }
+}
+
+function flashScreen(){
+  flashEl.classList.remove('flashing');
+  void flashEl.offsetWidth; // restart animation
+  flashEl.classList.add('flashing');
+}
+
+function doCapture(){
+  appState = 'capturing';
+  flashScreen();
+  playShutterSound();
+
+  const b = lockedBox;
+  const x = Math.max(0, Math.round(b.x)), y = Math.max(0, Math.round(b.y));
+  const w = Math.min(cleanCanvas.width - x, Math.round(b.w));
+  const h = Math.min(cleanCanvas.height - y, Math.round(b.h));
+
+  const shot = document.createElement('canvas');
+  shot.width = w; shot.height = h;
+  shot.getContext('2d').drawImage(cleanCanvas, x, y, w, h, 0, 0, w, h);
+
+  applyFilmEffect(shot);
+  box = null;
+  setupPuzzle(shot);
+}
+
+/* =======================================================================
+   Film effect: grayscale + contrast, light grain, soft vignette
+   ======================================================================= */
+function applyFilmEffect(canvasEl){
+  const c = canvasEl.getContext('2d');
+  const w = canvasEl.width, h = canvasEl.height;
+
+  // 1) grayscale + contrast/brightness via a filtered re-draw
+  const tmp = document.createElement('canvas'); tmp.width=w; tmp.height=h;
+  tmp.getContext('2d').drawImage(canvasEl,0,0);
+  c.filter = 'grayscale(1) contrast(1.18) brightness(1.04)';
+  c.drawImage(tmp,0,0);
+  c.filter = 'none';
+
+  // 2) light grain
+  const imgData = c.getImageData(0,0,w,h);
+  const d = imgData.data;
+  for(let i=0;i<d.length;i+=4){
+    const n = (Math.random()-0.5) * CONFIG.GRAIN_AMOUNT;
+    d[i]   = clampByte(d[i]+n);
+    d[i+1] = clampByte(d[i+1]+n);
+    d[i+2] = clampByte(d[i+2]+n);
+  }
+  c.putImageData(imgData,0,0);
+
+  // 3) soft vignette (multiply a radial gradient over the image)
+  const cx=w/2, cy=h/2, minDim=Math.min(w,h);
+  const grad = c.createRadialGradient(cx,cy,minDim*0.42, cx,cy,minDim*0.92);
+  grad.addColorStop(0,'rgba(0,0,0,0)');
+  grad.addColorStop(1,'rgba(0,0,0,0.32)');
+  c.globalCompositeOperation = 'multiply';
+  c.fillStyle = grad;
+  c.fillRect(0,0,w,h);
+  c.globalCompositeOperation = 'source-over';
+}
+
+/* =======================================================================
+   Puzzle: slice into 3x3, shuffle, solve via pinch-drag swap
+   ======================================================================= */
+let puzzleState = null; // {tileEls, slotOf(=originalIndex per slot), photoCanvas, w, h, tileW, tileH, grabbed:{slot, handSlot}}
+
+function setupPuzzle(photoCanvas){
+  appState = 'puzzle';
+  puzzleGrid.querySelectorAll('.puzzle-tile').forEach(t=>t.remove());
+
+  const srcW = photoCanvas.width, srcH = photoCanvas.height;
+  // Cap the puzzle to whatever the stage actually has room for right now
+  // (minus overlay padding) as well as the usual fixed max, so it never
+  // overflows the viewport on smaller windows/compact view.
+  const availW = Math.max(160, stageEl.clientWidth - 60);
+  const availH = Math.max(160, stageEl.clientHeight - 90);
+  const maxDim = Math.min(CONFIG.PUZZLE_MAX_DIM_PX, availW, availH);
+  const scale = maxDim / Math.max(srcW, srcH);
+  const gridW = Math.round(srcW*scale), gridH = Math.round(srcH*scale);
+  const tileW = gridW/3, tileH = gridH/3;
+
+  puzzleGrid.style.width = gridW+'px';
+  puzzleGrid.style.height = gridH+'px';
+
+  const dataUrl = photoCanvas.toDataURL('image/png');
+
+  // order[] = which ORIGINAL tile index currently sits in each slot
+  let order = [0,1,2,3,4,5,6,7,8];
+  do { shuffleArray(order); } while(isIdentity(order));
+
+  const tileEls = order.map((originalIndex, slot)=>{
+    const el = document.createElement('div');
+    el.className = 'puzzle-tile';
+    el.style.width = tileW+'px';
+    el.style.height = tileH+'px';
+    el.style.backgroundImage = `url(${dataUrl})`;
+    el.style.backgroundSize = `${gridW}px ${gridH}px`;
+    const oc = originalIndex % 3, orow = Math.floor(originalIndex/3);
+    el.style.backgroundPosition = `-${oc*tileW}px -${orow*tileH}px`;
+    el.dataset.original = originalIndex;
+    positionTile(el, slot, tileW, tileH);
+    puzzleGrid.appendChild(el);
+    return el;
+  });
+
+  puzzleState = { order, tileEls, photoCanvas, srcW, srcH, gridW, gridH, tileW, tileH, activeDrag:null };
+  puzzleOverlay.classList.add('show');
+  setStatus('Pinch a tile and drag it onto another to swap');
+}
+
+function positionTile(el, slot, tileW, tileH){
+  const col = slot % 3, row = Math.floor(slot/3);
+  el.style.left = (col*tileW)+'px';
+  el.style.top = (row*tileH)+'px';
+  el.dataset.slot = slot;
+}
+function shuffleArray(arr){
+  for(let i=arr.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [arr[i],arr[j]] = [arr[j],arr[i]];
+  }
+}
+function isIdentity(arr){ return arr.every((v,i)=>v===i); }
+
+// If a tile's grabbing hand goes fully undetected (tracking dropout — very
+// common for a single frame or two even during normal movement) we do NOT
+// release immediately, since that caused the flicker: pick up -> drop ->
+// pick up again every time detection blipped. Instead we wait for a short
+// grace window of continuous absence before treating it as truly lost.
+const HAND_LOST_GRACE_MS = 450;
+// Absolute safety net: if a drag has gone on far too long regardless, release it.
+const DRAG_STALE_TIMEOUT_MS = 6000;
+// Drag position is smoothed (simple lerp) toward the raw pinch point each
+// frame instead of snapping straight to it — this removes most of the
+// visual "flicker"/shake caused by per-frame landmark noise, at the cost
+// of a tiny bit of latency. Raise toward 1 for snappier/twitchier motion,
+// lower toward 0 for smoother/laggier motion.
+const DRAG_SMOOTHING = 0.55;
+
+// Convert a client/page point into coordinates local to the puzzle grid's
+// CONTENT box (i.e. excluding its CSS border), so hit-testing lines up
+// exactly with the tiles, which are positioned relative to that content box.
+function localPointInGrid(cp, gridRect){
+  return {
+    x: cp.x - gridRect.left - puzzleGrid.clientLeft,
+    y: cp.y - gridRect.top - puzzleGrid.clientTop
+  };
+}
+
+function slotFromLocalPoint(local){
+  if(local.x<0 || local.y<0 || local.x>puzzleState.gridW || local.y>puzzleState.gridH) return null;
+  const col = Math.min(2, Math.max(0, Math.floor(local.x/puzzleState.tileW)));
+  const row = Math.min(2, Math.max(0, Math.floor(local.y/puzzleState.tileH)));
+  return row*3+col;
+}
+
+// Snap/swap a dragged tile using wherever it currently is, then clear its
+// grabbed state. Used both for normal release and for the stale/orphan watchdog.
+function releaseDraggedTile(el){
+  const localX = parseFloat(el.style.left)||0;
+  const localY = parseFloat(el.style.top)||0;
+  const center = { x: localX + puzzleState.tileW/2, y: localY + puzzleState.tileH/2 };
+  let targetSlot = slotFromLocalPoint(center);
+  if(targetSlot===null) targetSlot = el._startSlot;
+  el.classList.remove('dragging');
+  puzzleState.activeDrag = null;
+  swapTiles(el._startSlot, targetSlot);
+}
+
+function handlePuzzleGestures(){
+  if(!puzzleState) return;
+  const gridRect = puzzleGrid.getBoundingClientRect();
+  const now = performance.now();
+
+  // --- Watchdog for the one active drag (if any): release it if its hand
+  // has been genuinely absent for a sustained grace period, or as an
+  // absolute-last-resort timeout. ---
+  const active = puzzleState.activeDrag;
+  if(active){
+    const owningHand = trackedHands[active.handSlot];
+    if(owningHand){ active.lastSeenTime = now; }
+    const sinceSeen = now - (active.lastSeenTime || now);
+    const stale = now - active.grabStartTime > DRAG_STALE_TIMEOUT_MS;
+    if(sinceSeen > HAND_LOST_GRACE_MS || stale){ releaseDraggedTile(active.el); }
+  }
+
+  trackedHands.forEach((h, handSlot)=>{
+    if(!h) return;
+    const cp = canvasPointToClient(h.screenPinch.x, h.screenPinch.y);
+    const local = localPointInGrid(cp, gridRect);
+
+    // grab — ONLY allowed when nothing else is currently being dragged
+    // (a single global lock). This is what guarantees one pinch can never
+    // select more than one tile, even if hand-tracking briefly reports a
+    // spurious extra hand.
+    if(h.justPinched && !puzzleState.activeDrag){
+      const slot = slotFromLocalPoint(local);
+      if(slot!==null){
+        const el = puzzleState.tileEls.find(t=>Number(t.dataset.slot)===slot);
+        if(el){
+          el.classList.add('dragging');
+          el._startSlot = slot;
+          el._dragX = local.x - puzzleState.tileW/2;
+          el._dragY = local.y - puzzleState.tileH/2;
+          puzzleState.activeDrag = { el, handSlot, grabStartTime:now, lastSeenTime:now };
+        }
+      }
+    }
+
+    // drag — smoothed toward the raw pinch point to damp jitter
+    const drag = puzzleState.activeDrag;
+    if(drag && drag.handSlot===handSlot && h.pinchActive){
+      const targetX = local.x - puzzleState.tileW/2;
+      const targetY = local.y - puzzleState.tileH/2;
+      drag.el._dragX += (targetX - drag.el._dragX) * DRAG_SMOOTHING;
+      drag.el._dragY += (targetY - drag.el._dragY) * DRAG_SMOOTHING;
+      drag.el.style.left = drag.el._dragX+'px';
+      drag.el.style.top = drag.el._dragY+'px';
+    }
+
+    // release
+    if(drag && drag.handSlot===handSlot && h.justReleased){
+      releaseDraggedTile(drag.el);
+    }
+  });
+}
+
+function swapTiles(slotA, slotB){
+  if(slotA===slotB){ // snap back
+    const el = puzzleState.tileEls.find(t=>Number(t.dataset.slot)===slotA);
+    positionTile(el, slotA, puzzleState.tileW, puzzleState.tileH);
+    return;
+  }
+  const order = puzzleState.order;
+  [order[slotA], order[slotB]] = [order[slotB], order[slotA]];
+
+  const elA = puzzleState.tileEls.find(t=>Number(t.dataset.slot)===slotA);
+  const elB = puzzleState.tileEls.find(t=>Number(t.dataset.slot)===slotB);
+  positionTile(elA, slotB, puzzleState.tileW, puzzleState.tileH);
+  positionTile(elB, slotA, puzzleState.tileW, puzzleState.tileH);
+
+  if(isIdentity(order)) onPuzzleSolved();
+}
+
+function onPuzzleSolved(){
+  appState = 'success';
+  successOverlay.classList.add('show');
+  setTimeout(()=>{
+    successOverlay.classList.remove('show');
+    addPhotoToStrip(puzzleState.photoCanvas, puzzleState.srcW, puzzleState.srcH);
+    puzzleOverlay.classList.remove('show');
+    puzzleState = null;
+    photoCount++;
+    refreshCounter();
+    lockedBox = null;
+    if(photoCount>=3){
+      appState = 'done';
+      setStatus('Strip complete — download it!');
+      downloadBtn.disabled = false;
+    } else {
+      appState = 'idle';
+      setStatus('Show two pinching hands to draw a box');
+    }
+  }, CONFIG.SUCCESS_OVERLAY_MS);
+}
+
+/* =======================================================================
+   Photo strip
+   ======================================================================= */
+function addPhotoToStrip(canvasEl, w, h){
+  const dataUrl = canvasEl.toDataURL('image/png');
+  savedPhotos.push({dataUrl, w, h});
+  const slot = document.getElementById('slot'+(savedPhotos.length-1));
+  slot.classList.remove('empty');
+  slot.innerHTML = '';
+  slot.style.aspectRatio = `${w} / ${h}`;
+  const img = document.createElement('img');
+  img.src = dataUrl;
+  slot.appendChild(img);
+}
+
+let currentTheme = 'retro';
+const THEME_STYLE = {
+  retro: { bg:'#e7d9b8', text:'#3a2f1e' },
+  white: { bg:'#fbfaf7', text:'#20201d' },
+  wood:  { bg:'#4a3220', text:'#f3e6d3', bgGrad:['#6b4a30','#4a3220'] },
+  noir:  { bg:'#111214', text:'#eae7e2' }
+};
+
+themeButtons.forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    themeButtons.forEach(b=>b.classList.remove('active-toggle'));
+    btn.classList.add('active-toggle');
+    currentTheme = btn.dataset.theme;
+    stripFrame.className = 'strip-frame theme-'+currentTheme;
+  });
+});
+
+downloadBtn.addEventListener('click', exportStrip);
+
+function exportStrip(){
+  if(savedPhotos.length < 3) return;
+  const STRIP_W = 640;
+  const PAD = 36;
+  const TITLE_H = 90;
+  const GAP = 22;
+
+  const photoHeights = savedPhotos.map(p=>{
+    const w = STRIP_W - PAD*2;
+    return w * (p.h/p.w);
+  });
+  const totalH = TITLE_H + photoHeights.reduce((a,b)=>a+b,0) + GAP*(savedPhotos.length-1) + PAD*2;
+
+  const out = document.createElement('canvas');
+  out.width = STRIP_W; out.height = totalH;
+  const octx = out.getContext('2d');
+
+  const theme = THEME_STYLE[currentTheme];
+  if(theme.bgGrad){
+    const g = octx.createLinearGradient(0,0,STRIP_W,totalH);
+    g.addColorStop(0, theme.bgGrad[0]); g.addColorStop(1, theme.bgGrad[1]);
+    octx.fillStyle = g;
+  } else {
+    octx.fillStyle = theme.bg;
+  }
+  octx.fillRect(0,0,STRIP_W,totalH);
+
+  octx.fillStyle = theme.text;
+  octx.textAlign = 'center';
+  octx.font = "600 34px Fraunces, serif";
+  octx.fillText(APP_NAME, STRIP_W/2, PAD + 44);
+
+  let y = TITLE_H + PAD;
+  let drawn = 0;
+  savedPhotos.forEach((p,i)=>{
+    const img = new Image();
+    img.src = p.dataUrl;
+    img.onload = ()=>{
+      const w = STRIP_W - PAD*2;
+      const h = photoHeights[i];
+      octx.drawImage(img, PAD, y, w, h);
+      y += h + GAP;
+      drawn++;
+      if(drawn === savedPhotos.length){
+        triggerDownload(out.toDataURL('image/png'));
+      }
+    };
+  });
+}
+function triggerDownload(dataUrl){
+  const a = document.createElement('a');
+  a.href = dataUrl;
+  a.download = 'pinch-and-print-strip.png';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+/* =======================================================================
+   Rendering: base video + grayscale box preview + brackets/skeleton
+   ======================================================================= */
+function drawSceneBase(){
+  ctx.save();
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.translate(canvas.width,0); ctx.scale(-1,1);
+  ctx.drawImage(video,0,0,canvas.width,canvas.height);
+  ctx.restore();
+
+  cctx.save();
+  cctx.setTransform(1,0,0,1,0,0);
+  cctx.translate(cleanCanvas.width,0); cctx.scale(-1,1);
+  cctx.drawImage(video,0,0,cleanCanvas.width,cleanCanvas.height);
+  cctx.restore();
+}
+
+function drawBoxPreview(){
+  if(!box) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(box.x, box.y, box.w, box.h);
+  ctx.clip();
+  ctx.filter = 'grayscale(1) contrast(1.15) brightness(1.05)';
+  ctx.translate(canvas.width,0); ctx.scale(-1,1);
+  ctx.drawImage(video,0,0,canvas.width,canvas.height);
+  ctx.restore();
+
+  // border + corner brackets (viewfinder look)
+  const locked = (appState==='locked' || appState==='countdown');
+  ctx.save();
+  ctx.strokeStyle = locked ? '#7fae6f' : '#e0913f';
+  ctx.lineWidth = 3;
+  ctx.setLineDash(locked ? [] : [10,6]);
+  ctx.strokeRect(box.x, box.y, box.w, box.h);
+  ctx.setLineDash([]);
+  const cl = Math.min(28, box.w*0.25, box.h*0.25);
+  ctx.lineWidth = 5;
+  corner(box.x,box.y, cl, cl);
+  corner(box.x2,box.y, -cl, cl);
+  corner(box.x,box.y2, cl, -cl);
+  corner(box.x2,box.y2, -cl, -cl);
+  ctx.restore();
+
+  function corner(cx,cy,dx,dy){
+    ctx.beginPath();
+    ctx.moveTo(cx, cy+dy); ctx.lineTo(cx,cy); ctx.lineTo(cx+dx,cy);
+    ctx.stroke();
+  }
+}
+
+function drawHandDots(){
+  trackedHands.forEach(h=>{
+    if(!h) return;
+    ctx.save();
+    ctx.fillStyle = h.pinchActive ? '#7fae6f' : '#f0b876';
+    ctx.beginPath();
+    ctx.arc(h.screenPinch.x, h.screenPinch.y, 8, 0, Math.PI*2);
+    ctx.fill();
+    if(h.wasFist){
+      ctx.strokeStyle = '#c1502e';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(h.screenWrist.x, h.screenWrist.y, 26, 0, Math.PI*2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  });
+}
+
+/* =======================================================================
+   Main MediaPipe results handler
+   ======================================================================= */
+let canvasReady = false;
+
+function onResults(results){
+  if(!canvasReady) return;
+  updateTrackedHands(results.multiHandLandmarks || []);
+  updateHandGestures();
+
+  drawSceneBase();
+
+  if(appState==='idle' || appState==='drawing'){
+    handleIdleOrDrawing();
+  } else if(appState==='locked'){
+    handleLocked();
+  } else if(appState==='puzzle'){
+    handlePuzzleGestures();
+  }
+
+  drawBoxPreview();
+  drawHandDots();
+}
+
+const hands = new Hands({ locateFile: (f)=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}` });
+hands.setOptions({
+  maxNumHands: 2,
+  modelComplexity: 1,
+  minDetectionConfidence: 0.7,
+  minTrackingConfidence: 0.6
+});
+hands.onResults(onResults);
+
+async function frameLoop(){
+  if(video.readyState >= 2){
+    try{ await hands.send({image: video}); }catch(e){ /* ignore transient errors */ }
+  }
+  requestAnimationFrame(frameLoop);
+}
+
+/* =======================================================================
+   Camera bootstrap
+   ======================================================================= */
+async function startCamera(){
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { width:{ideal:960}, height:{ideal:720}, facingMode:'user' },
+      audio:false
+    });
+    video.srcObject = stream;
+    await video.play();
+    video.addEventListener('loadedmetadata', ()=>{}, {once:true});
+    canvas.width = video.videoWidth || 960;
+    canvas.height = video.videoHeight || 720;
+    cleanCanvas.width = canvas.width;
+    cleanCanvas.height = canvas.height;
+    canvasReady = true;
+    refreshCounter();
+    frameLoop();
+  }catch(err){
+    setStatus('Camera access denied — allow camera to use Pinch & Print');
+    console.error(err);
+  }
+}
+startCamera();
+
+/* =======================================================================
+   UI wiring
+   ======================================================================= */
+clickBtn.addEventListener('click', triggerCapture);
+
+viewToggleBtn.addEventListener('click', ()=>{
+  const isCompact = stageEl.classList.contains('compact');
+  if(isCompact){
+    stageEl.classList.remove('compact');
+    stageEl.classList.add('fullscreen');
+    if(video.videoWidth) stageEl.style.aspectRatio = `${video.videoWidth} / ${video.videoHeight}`;
+    viewToggleBtn.textContent = 'Compact View';
+  } else {
+    stageEl.classList.remove('fullscreen');
+    stageEl.classList.add('compact');
+    stageEl.style.aspectRatio = '';
+    viewToggleBtn.textContent = 'Full Screen View';
+  }
+});
+
+resetBtn.addEventListener('click', ()=>{
+  savedPhotos.length = 0;
+  photoCount = 0;
+  refreshCounter();
+  [0,1,2].forEach(i=>{
+    const slot = document.getElementById('slot'+i);
+    slot.className = 'strip-slot empty';
+    slot.style.aspectRatio = '';
+    slot.textContent = String(i+1).padStart(2,'0');
+  });
+  downloadBtn.disabled = true;
+  appState = 'idle';
+  lockedBox = null; box = null; stableAnchor = null;
+  puzzleOverlay.classList.remove('show');
+  clickBtn.classList.remove('show');
+  setStatus('Show two pinching hands to draw a box');
+});
+
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,239 @@
+:root{
+    --bg-deep:#1b1712;
+    --panel:#2a231c;
+    --panel-2:#342b21;
+    --cream:#f3e9d8;
+    --amber:#e0913f;
+    --amber-soft:#f0b876;
+    --terracotta:#c1502e;
+    --green:#7fae6f;
+    --muted:#b8a88f;
+    --line: rgba(243,233,216,0.14);
+    --radius: 14px;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0; height:100%; overflow:hidden;}
+  body{
+    background:
+      radial-gradient(ellipse at 20% -10%, rgba(224,145,63,0.10), transparent 55%),
+      radial-gradient(ellipse at 90% 110%, rgba(193,80,46,0.08), transparent 50%),
+      var(--bg-deep);
+    color:var(--cream);
+    font-family:'Manrope',sans-serif;
+    height:100vh; width:100vw;
+    display:flex; flex-direction:column;
+    overflow:hidden;
+  }
+
+  /* ---------- Film sprocket border, the "signature" visual element ---------- */
+  .sprockets{
+    display:flex; justify-content:space-between; padding:0 18px;
+    height:10px; align-items:center; flex:0 0 auto;
+  }
+  .sprockets span{
+    width:7px;height:7px;border-radius:2px;
+    background:rgba(243,233,216,0.18);
+  }
+
+  header{
+    flex:0 0 auto;
+    padding:10px 24px 6px;
+    display:flex; align-items:baseline; justify-content:space-between; gap:16px; flex-wrap:wrap;
+  }
+  header .title-block{ display:flex; align-items:baseline; gap:12px; }
+  h1{
+    font-family:'Fraunces', serif; font-weight:600; font-style:normal;
+    font-size:clamp(22px,3vw,32px); margin:0; letter-spacing:0.5px;
+    color:var(--cream);
+  }
+  h1 em{ color:var(--amber); font-style:italic; font-weight:500;}
+  .tagline{
+    font-family:'Space Mono', monospace; font-size:10.5px; letter-spacing:1.5px;
+    text-transform:uppercase; color:var(--muted); margin-top:2px;
+  }
+  .header-actions{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+
+  button{
+    font-family:'Manrope',sans-serif; font-weight:600; font-size:13px;
+    background:var(--panel-2); color:var(--cream); border:1px solid var(--line);
+    border-radius:999px; padding:8px 15px; cursor:pointer;
+    transition:transform .15s ease, background .15s ease, border-color .15s ease;
+  }
+  button:hover{ background:#3c3122; border-color:rgba(224,145,63,0.5); }
+  button:active{ transform:scale(0.96); }
+  button.primary{ background:var(--amber); color:#241a0f; border-color:var(--amber); }
+  button.primary:hover{ background:var(--amber-soft); }
+  button.ghost{ background:transparent; }
+  button.active-toggle{ background:var(--amber); color:#241a0f; border-color:var(--amber); }
+  button:disabled{ opacity:0.4; cursor:not-allowed; }
+
+  main{
+    flex:1 1 auto; min-height:0;
+    display:flex; gap:18px; padding:6px 24px 10px; align-items:stretch;
+  }
+
+  /* ---------- Stage (camera + canvas + overlays) ---------- */
+  .stage-wrap{
+    flex:1 1 620px; min-width:0; min-height:0;
+    display:flex; flex-direction:column; gap:8px;
+  }
+  .stage-card{
+    flex:1 1 auto; min-height:0;
+    background:var(--panel); border-radius:var(--radius); padding:10px;
+    border:1px solid var(--line);
+    box-shadow:0 20px 50px -20px rgba(0,0,0,0.6);
+    display:flex; align-items:center; justify-content:center;
+  }
+  .stage{
+    position:relative; overflow:hidden; border-radius:8px;
+    background:#000;
+    width:100%; height:100%;
+  }
+  /* Compact = a smaller, centered, cropped card. Fullscreen = fills all
+     available space (letterboxed by object-fit, never cropped). Because
+     .stage already has width/height:100% of its flex-sized parent, these
+     max-* rules just cap that size — they never force an overflow. */
+  .stage.compact{ max-width:min(480px,100%); max-height:min(480px,100%); }
+  .stage.fullscreen{ max-width:100%; max-height:100%; }
+  .stage canvas{
+    position:absolute; inset:0; width:100%; height:100%; display:block;
+  }
+  .stage.compact canvas{ object-fit:cover; }
+  .stage.fullscreen canvas{ object-fit:contain; }
+
+  .status-pill{
+    position:absolute; top:12px; left:12px; z-index:5;
+    font-family:'Space Mono',monospace; font-size:11px; letter-spacing:1px;
+    background:rgba(27,23,18,0.72); border:1px solid var(--line);
+    padding:6px 12px; border-radius:999px; color:var(--amber-soft);
+    text-transform:uppercase; backdrop-filter:blur(4px);
+  }
+  .photo-counter{
+    position:absolute; top:12px; right:12px; z-index:5;
+    font-family:'Space Mono',monospace; font-size:11px;
+    background:rgba(27,23,18,0.72); border:1px solid var(--line);
+    padding:6px 12px; border-radius:999px; color:var(--cream);
+    backdrop-filter:blur(4px);
+  }
+
+  #clickBtn{
+    position:absolute; z-index:6; left:50%; bottom:18px; transform:translateX(-50%);
+    padding:14px 30px; font-size:15px; border-radius:999px;
+    background:var(--terracotta); color:var(--cream); border:2px solid rgba(243,233,216,0.35);
+    display:none; box-shadow:0 8px 24px rgba(193,80,46,0.4);
+    letter-spacing:0.5px;
+  }
+  #clickBtn.show{ display:block; animation:pulseBtn 1.4s ease-in-out infinite; }
+  @keyframes pulseBtn{ 0%,100%{box-shadow:0 8px 24px rgba(193,80,46,0.4);} 50%{box-shadow:0 8px 34px rgba(193,80,46,0.75);} }
+
+  #countdownEl{
+    position:absolute; inset:0; z-index:7; display:none;
+    align-items:center; justify-content:center;
+    font-family:'Fraunces',serif; font-weight:700; font-size:min(30vw,180px);
+    color:var(--cream); text-shadow:0 4px 30px rgba(0,0,0,0.6);
+    background:rgba(0,0,0,0.15);
+  }
+
+  #flashEl{
+    position:absolute; inset:0; z-index:8; background:#fff; opacity:0;
+    pointer-events:none;
+  }
+  #flashEl.flashing{ animation:flashPop 260ms ease-out; }
+  @keyframes flashPop{ 0%{opacity:0;} 12%{opacity:0.9;} 100%{opacity:0;} }
+
+  .hint-bar{
+    flex:0 0 auto;
+    font-family:'Space Mono',monospace; font-size:11px; color:var(--muted);
+    padding:0 4px; line-height:1.5;
+    white-space:normal; overflow:hidden;
+  }
+  .hint-bar b{ color:var(--amber-soft); font-weight:700; }
+
+  /* ---------- Puzzle overlay ---------- */
+  #puzzleOverlay{
+    position:absolute; inset:0; z-index:9; display:none;
+    align-items:center; justify-content:center; flex-direction:column; gap:10px;
+    background:rgba(15,12,9,0.88);
+  }
+  #puzzleOverlay.show{ display:flex; }
+  #puzzleLabel{
+    font-family:'Space Mono',monospace; font-size:11px; letter-spacing:2px;
+    text-transform:uppercase; color:var(--amber-soft);
+  }
+  #puzzleGrid{
+    position:relative; border-radius:6px; overflow:hidden;
+    box-shadow:0 10px 40px rgba(0,0,0,0.6);
+    border:2px solid rgba(243,233,216,0.25);
+  }
+  .puzzle-tile{
+    position:absolute; background-repeat:no-repeat;
+    border:1px solid rgba(27,23,18,0.55);
+    transition: left .28s cubic-bezier(.2,.8,.2,1), top .28s cubic-bezier(.2,.8,.2,1);
+    cursor:grab;
+  }
+  .puzzle-tile.dragging{ transition:none; z-index:20; cursor:grabbing; filter:brightness(1.15); }
+  #successOverlay{
+    position:absolute; inset:0; z-index:25; border-radius:6px;
+    background:rgba(127,174,111,0.55); display:none;
+    align-items:center; justify-content:center;
+    font-family:'Fraunces',serif; font-size:22px; color:#1b1712; font-weight:600;
+  }
+  #successOverlay.show{ display:flex; }
+
+  /* ---------- Sidebar / strip ---------- */
+  .sidebar{
+    flex:0 0 280px; min-height:0;
+    display:flex; flex-direction:column; gap:10px;
+  }
+  .theme-row{ display:flex; gap:6px; flex-wrap:wrap; flex:0 0 auto; }
+  .theme-row button{ padding:6px 11px; font-size:11px; }
+
+  .strip-frame{
+    flex:1 1 auto; min-height:0;
+    border-radius:var(--radius);
+    padding:16px 16px 14px;
+    display:flex; flex-direction:column; align-items:center; gap:8px;
+    transition:background .3s ease, color .3s ease;
+  }
+  .strip-title{
+    flex:0 0 auto;
+    font-family:'Fraunces',serif; font-weight:600; font-size:16px; text-align:center;
+    letter-spacing:0.5px;
+  }
+  .strip-slot{
+    flex:1 1 0; min-height:0; width:100%;
+    border-radius:4px; overflow:hidden;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .strip-slot img{ max-width:100%; max-height:100%; width:auto; height:auto; display:block; object-fit:contain; }
+  .strip-slot.empty{
+    border:1.5px dashed rgba(0,0,0,0.18);
+    font-family:'Space Mono',monospace; font-size:11px;
+  }
+
+  /* Themes */
+  .theme-retro{ background:#e7d9b8; color:#3a2f1e; }
+  .theme-retro .strip-slot.empty{ border-color:rgba(58,47,30,0.25); color:#8a7a5c; }
+  .theme-white{ background:#fbfaf7; color:#20201d; }
+  .theme-white .strip-slot.empty{ border-color:rgba(0,0,0,0.15); color:#9a968c; }
+  .theme-wood{ background:linear-gradient(160deg,#6b4a30,#4a3220); color:#f3e6d3; }
+  .theme-wood .strip-slot.empty{ border-color:rgba(243,230,211,0.3); color:rgba(243,230,211,0.6); }
+  .theme-noir{ background:#111214; color:#eae7e2; }
+  .theme-noir .strip-slot.empty{ border-color:rgba(234,231,226,0.25); color:rgba(234,231,226,0.5); }
+
+  .strip-actions{ flex:0 0 auto; display:flex; gap:8px; width:100%; }
+  .strip-actions button{ flex:1; }
+
+  footer{
+    flex:0 0 auto;
+    text-align:center; padding:4px 0 6px; font-family:'Space Mono',monospace;
+    font-size:10px; color:rgba(184,168,143,0.5); letter-spacing:1px;
+  }
+
+  @media (max-width: 900px){
+    body{ overflow-y:auto; height:auto; min-height:100vh; }
+    html{ overflow-y:auto; }
+    main{ flex-wrap:wrap; }
+    .stage-wrap{ flex-basis:100%; min-height:340px; }
+    .sidebar{ flex-basis:100%; min-height:260px; }
+  }
